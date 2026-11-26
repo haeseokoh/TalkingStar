@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="선택한 AI 모델이 공유 자료를 바탕으로 토론합니다.">
+  <title>Talking Star · AI 토론실</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="logo" aria-hidden="true">✦</span> Talking Star</div>
+    <details class="cli-checks">
+      <summary>
+        CLI 연결 확인
+        <span id="cli-status-overview" class="cli-status-overview"></span>
+      </summary>
+      <div class="cli-check-panel">
+        <p class="hint">선택한 CLI의 버전을 읽고 짧은 모델 요청을 보냅니다.</p>
+        <div id="cli-checks"></div>
+      </div>
+    </details>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>AI 토론실</h1>
+      <p>모델을 초대하고, 같은 자료를 바탕으로 토론해 보세요.</p>
+    </div>
+    <div class="workspace">
+      <form id="debate">
+        <h2>새 토론</h2>
+        <label for="topic">토론 주제</label>
+        <textarea id="topic" rows="5" maxlength="4000" required placeholder="예: 우리 팀은 어떤 업무에 AI를 먼저 도입해야 할까?"></textarea>
+        <label for="rounds">라운드</label>
+        <select id="rounds">
+          <option value="1">1 라운드</option>
+          <option value="2" selected>2 라운드</option>
+          <option value="3">3 라운드</option>
+          <option value="4">4 라운드</option>
+        </select>
+        <p class="hint">라운드마다 각 참가자가 한 번씩 발언합니다.</p>
+        <label class="intervention-option"><input type="checkbox" id="pause-turns" checked> 발언마다 멈춰 방향 조정</label>
+        <fieldset>
+          <legend>토론 참가자</legend>
+          <div class="options" id="agents">
+            <label><input type="checkbox" name="agent" value="Antigravity" checked> Antigravity</label>
+            <label><input type="checkbox" name="agent" value="Gemini"> Gemini</label>
+            <label><input type="checkbox" name="agent" value="Codex" checked> Codex</label>
+            <label><input type="checkbox" name="agent" value="Claude"> Claude</label>
+            <label><input type="checkbox" name="agent" value="Local"> 로컬 LLM</label>
+          </div>
+          <div id="local-config" hidden>
+            <label for="base-url">로컬 API 주소</label>
+            <input type="url" id="base-url" value="http://127.0.0.1:11434/v1">
+            <label for="model">모델 이름</label>
+            <input type="text" id="model" maxlength="150" placeholder="예: qwen3:8b">
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>보조 에이전트</legend>
+          <div class="options">
+            <label><input type="checkbox" id="web-search" checked> 웹 검색</label>
+            <label><input type="checkbox" id="create-prompt" checked> 실행용 프롬프트 작성</label>
+          </div>
+        </fieldset>
+        <button id="open-personas" class="secondary persona-launch" type="button" aria-haspopup="dialog">페르소나 및 역할 분담</button>
+        <fieldset>
+          <legend>참고 자료</legend>
+          <div class="attachment-actions">
+            <label class="file-button">파일 선택<input id="files" type="file" multiple aria-label="파일 선택"></label>
+          </div>
+          <label for="local-folder-path">로컬 폴더 경로</label>
+          <div class="local-page-controls">
+            <input id="local-folder-path" type="text" maxlength="500" placeholder="C:\project\TalkingStar">
+            <button id="preview-local-folder" class="secondary" type="button">미리보기</button>
+          </div>
+          <p class="hint">폴더를 등록하면 토론 시작 때 현재 파일을 읽습니다.</p>
+          <p id="local-folder-status" class="hint" role="status"></p>
+          <div id="local-folder-preview" hidden>
+            <ul id="local-folder-files" class="folder-files"></ul>
+            <button id="attach-local-folder" class="secondary" type="button">폴더 참조 추가</button>
+          </div>
+          <label for="local-page-url">로컬 웹페이지 주소</label>
+          <div class="local-page-controls">
+            <input id="local-page-url" type="text" inputmode="url" maxlength="480" placeholder="http://localhost:8000/">
+            <button id="preview-local-page" class="secondary" type="button">읽기</button>
+          </div>
+          <p class="hint">주소를 비워 두면 토론 주제에서 로컬 주소를 찾습니다.</p>
+          <p id="local-page-status" class="hint" role="status"></p>
+          <div id="local-page-preview" hidden>
+            <label for="local-page-content">가져온 화면 텍스트</label>
+            <textarea id="local-page-content" rows="6"></textarea>
+            <button id="attach-local-page" class="secondary" type="button">참고 자료에 첨부</button>
+          </div>
+          <p class="hint">UTF-8 문서와 코드 · 최대 25개, 파일당 24 KB, 총 80 KB</p>
+          <p class="hint">선택한 자료는 토론 참가자와 결론을 정리하는 Codex에 전달됩니다.</p>
+          <ul id="attachments" class="attachments"></ul>
+          <p id="attachment-status" class="hint" role="status"></p>
+        </fieldset>
+        <button id="start">토론 시작</button>
+        <button id="sample" class="secondary" type="button">예시 토론 보기</button>
+        <button id="stop" class="secondary" type="button" hidden>토론 중지</button>
+      </form>
+      <section class="panel" aria-labelledby="transcript-heading">
+        <div class="panel-head">
+          <h2 id="transcript-heading">토론 기록</h2>
+          <div class="participants" id="participants"></div>
+        </div>
+        <div id="empty">
+          <span aria-hidden="true">✧</span>
+          <strong>아직 시작된 토론이 없습니다</strong>
+          <p>주제를 입력하면 이곳에 발언이 차례대로 표시됩니다.</p>
+        </div>
+        <div id="transcript"></div>
+        <form id="direction-form" hidden>
+          <label for="direction">토론 방향 조정</label>
+          <textarea id="direction" maxlength="2000" rows="3" placeholder="예: 다음에는 비용과 유지보수 부담을 비교해 주세요."></textarea>
+          <label for="direction-reference">인용할 발언 또는 결론</label>
+          <select id="direction-reference"></select>
+          <p id="reference-preview" class="attachment-summary" hidden></p>
+          <button id="continue-debate">토론 계속</button>
+          <p class="hint">지시와 참고할 기록은 선택 사항입니다.</p>
+          <p id="direction-status" role="status"></p>
+        </form>
+        <p id="status" role="status"></p>
+        <section id="conclusion" hidden>
+          <h3>최종 결론 <small>Codex 정리</small></h3>
+          <div id="summary"></div>
+        </section>
+        <section id="prompt-result" hidden>
+          <div class="result-head">
+            <h3>실행용 프롬프트</h3>
+            <button id="copy-prompt" type="button" class="secondary">복사</button>
+          </div>
+          <div id="prompt-text"></div>
+        </section>
+        <div id="stage-notices"></div>
+      </section>
+    </div>
+    <section class="panel history-panel" aria-labelledby="history-heading">
+      <h2 id="history-heading">지난 토론</h2>
+      <div class="history-controls">
+        <div>
+          <label for="saved-debates">저장된 토론</label>
+          <select id="saved-debates"></select>
+        </div>
+        <button id="export-history" type="button" class="secondary">JSON 내보내기</button>
+        <label class="file-button">JSON 가져오기<input id="import-history" type="file" accept=".json,application/json" aria-label="JSON 가져오기"></label>
+      </div>
+      <p id="history-status" role="status"></p>
+      <p class="hint">기록은 이 브라우저에 저장됩니다. 저장 기능이 적용되기 전의 토론은 목록에 나타나지 않습니다.</p>
+      <form id="resume-debate" hidden>
+        <label for="follow-up">추가 의견</label>
+        <textarea id="follow-up" rows="3" maxlength="2000" required placeholder="이전 결론에 보완할 관점이나 다시 검토할 내용을 적으세요."></textarea>
+        <button id="resume-submit" type="submit">이 토론 이어가기</button>
+        <p class="hint">최근 발언과 결론을 현재 선택된 참가자에게 전달합니다.</p>
+      </form>
+      <div id="saved-transcript"></div>
+    </section>
+  </main>
+  <dialog id="persona-dialog" aria-labelledby="persona-title" aria-describedby="persona-description">
+    <div class="persona-dialog-head">
+      <div>
+        <h2 id="persona-title">페르소나 및 역할 분담</h2>
+        <p id="persona-description">참가자별 관점과 맡길 일을 정하고, 필요한 스킬을 추가하세요.</p>
+      </div>
+      <button id="close-personas" class="secondary" type="button" autofocus>설정 완료</button>
+    </div>
+    <div id="persona-fields"></div>
+  </dialog>
+</body>
+</html>
